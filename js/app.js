@@ -20,8 +20,7 @@
     scanner: "Scanner",
     dashboard: "Check-in Dashboard",
   };
-  let cameraStream = null;
-  let cameraDetector = null;
+  let cameraScanner = null;
   let checkingCamera = false;
   let currentRoute = "home";
   let dashboardEventId = "";
@@ -47,44 +46,75 @@
     banner.classList.remove("d-none");
   }
 
-  function syncRoleButton() {
+  function syncWorkspaceUI() {
     const role = window.EventPass.Store.getPrefs().role;
-    const caption = document.getElementById("roleCaption");
     const navHeading = role === "attendee" ? "Attendee space" : "Organizer workspace";
     document.body.classList.toggle("role-attendee", role === "attendee");
     document.body.classList.toggle("role-organizer", role !== "attendee");
 
-    document.querySelectorAll("[data-set-role]").forEach(function (button) {
-      const selected = button.getAttribute("data-set-role") === role;
-      button.classList.toggle("active", selected);
-      button.setAttribute("aria-pressed", String(selected));
-    });
     document.querySelectorAll("[data-role-nav]").forEach(function (link) {
       link.hidden = link.getAttribute("data-role-nav") !== role;
     });
-    caption.textContent = role === "attendee" ? "Your attendee passes" : "Organizer workspace";
     document.getElementById("navHeading").textContent = navHeading;
     document.getElementById("mobileNavHeading").textContent = navHeading;
+    document.querySelector("[data-return-attendee]").hidden = role !== "organizer";
+    document.querySelector(".organizer-menu-toggle span").textContent =
+      role === "organizer" ? "Organizer tools" : "For organizers";
   }
 
-  function stopCamera() {
+  function syncTheme() {
+    const darkMode = Boolean(window.EventPass.Store.getPrefs().darkMode);
+    const button = document.querySelector("[data-theme-toggle]");
+    document.body.classList.toggle("theme-dark", darkMode);
+    button.innerHTML = darkMode
+      ? '<i class="bi bi-sun" aria-hidden="true"></i>'
+      : '<i class="bi bi-moon-stars" aria-hidden="true"></i>';
+    button.setAttribute("aria-label", darkMode ? "Use light mode" : "Use dark mode");
+    button.title = darkMode ? "Use light mode" : "Use dark mode";
+  }
+
+  function closeOrganizerMenu() {
+    const menu = document.getElementById("organizerMenu");
+    const toggle = document.getElementById("organizerMenuToggle");
+    if (!menu.hidden) {
+      menu.hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  function stopCamera(statusMessage) {
     checkingCamera = false;
-    if (cameraStream) {
-      cameraStream.getTracks().forEach(function (track) {
-        track.stop();
-      });
-      cameraStream = null;
-    }
-    const video = document.getElementById("cameraPreview");
-    if (video) {
-      video.pause();
-      video.srcObject = null;
-      video.classList.add("d-none");
-    }
+    const scanner = cameraScanner;
+    cameraScanner = null;
+
     const startButton = document.getElementById("startCamera");
     const stopButton = document.getElementById("stopCamera");
-    if (startButton) startButton.classList.remove("d-none");
-    if (stopButton) stopButton.classList.add("d-none");
+    const prompt = document.getElementById("cameraPrompt");
+    const message = document.getElementById("cameraMessage");
+    if (startButton) {
+      startButton.classList.remove("d-none");
+      startButton.disabled = false;
+      startButton.textContent = "Start camera";
+    }
+    if (stopButton) {
+      stopButton.classList.add("d-none");
+      stopButton.textContent = "Stop camera";
+    }
+    if (prompt) prompt.hidden = false;
+    if (message && statusMessage) message.textContent = statusMessage;
+
+    if (!scanner) return Promise.resolve();
+
+    return scanner
+      .stop()
+      .catch(function () {})
+      .then(function () {
+        try {
+          scanner.clear();
+        } catch (error) {
+          // The camera may already have been stopped by the browser.
+        }
+      });
   }
 
   function showQRCode(element, code) {
@@ -290,7 +320,8 @@
     document.querySelectorAll("[data-route]").forEach(function (link) {
       link.classList.toggle("active", link.getAttribute("data-route") === activeRoute);
     });
-    syncRoleButton();
+    syncWorkspaceUI();
+    syncTheme();
 
     if (activeRoute === "scanner") {
       const eventSelect = document.getElementById("scanEvent");
@@ -353,78 +384,127 @@
 
   async function startCamera() {
     const message = document.getElementById("cameraMessage");
-    const video = document.getElementById("cameraPreview");
+    const prompt = document.getElementById("cameraPrompt");
+    const startButton = document.getElementById("startCamera");
 
+    if (checkingCamera || cameraScanner) return;
+
+    if (!window.isSecureContext) {
+      message.textContent =
+        "Camera access needs a secure page. Open EventPass on its HTTPS site or through localhost.";
+      document.querySelector(".manual-entry").open = true;
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       message.textContent =
-        "This browser cannot open a camera here. Manual code entry is ready below.";
+        "This browser does not offer camera access. You can still enter the pass code below.";
       document.querySelector(".manual-entry").open = true;
       return;
     }
-    if (!window.BarcodeDetector) {
+    if (!window.Html5Qrcode) {
       message.textContent =
-        "Camera QR reading is not supported here. Manual code entry is ready below.";
+        "The QR scanner could not load. Check your internet connection or enter the pass code below.";
       document.querySelector(".manual-entry").open = true;
       return;
     }
 
+    const scanner = new window.Html5Qrcode("cameraReader", {
+      formatsToSupport: [window.Html5QrcodeSupportedFormats.QR_CODE],
+      verbose: false,
+    });
+    cameraScanner = scanner;
+    checkingCamera = true;
+    prompt.hidden = true;
+    startButton.disabled = true;
+    startButton.textContent = "Starting camera…";
+    const stopButton = document.getElementById("stopCamera");
+    stopButton.textContent = "Cancel";
+    stopButton.classList.remove("d-none");
+    message.textContent = "Waiting for camera permission. Choose Allow in your browser if asked.";
+
     try {
-      cameraDetector = new window.BarcodeDetector({ formats: ["qr_code"] });
-      cameraStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
-      video.srcObject = cameraStream;
-      video.classList.remove("d-none");
-      await video.play();
-      checkingCamera = true;
-      document.getElementById("startCamera").classList.add("d-none");
-      document.getElementById("stopCamera").classList.remove("d-none");
+      await scanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 230, height: 230 }, aspectRatio: 1 },
+        function (decodedText) {
+          if (!checkingCamera) return;
+          checkingCamera = false;
+          stopCamera();
+          checkIn(decodedText);
+          const cameraMessage = document.getElementById("cameraMessage");
+          if (cameraMessage) {
+            cameraMessage.textContent =
+              "Pass scanned. Start the camera again for the next attendee.";
+          }
+        },
+        function () {},
+      );
+      if (cameraScanner !== scanner || !checkingCamera) {
+        await scanner.stop().catch(function () {});
+        try {
+          scanner.clear();
+        } catch (error) {
+          // The scanner may already have been cleared during navigation.
+        }
+        return;
+      }
+
+      startButton.classList.add("d-none");
+      stopButton.textContent = "Stop camera";
       message.textContent = "Point the camera at an EventPass QR code.";
-      readCameraFrame();
     } catch (error) {
-      stopCamera();
-      message.textContent =
-        "The camera could not be opened. Check browser permission or use the code entry below.";
-      document.querySelector(".manual-entry").open = true;
+      if (cameraScanner === scanner) {
+        stopCamera();
+        prompt.hidden = false;
+        message.textContent = cameraErrorMessage(error);
+        document.querySelector(".manual-entry").open = true;
+      }
     }
   }
 
-  async function readCameraFrame() {
-    if (!checkingCamera || !cameraDetector) return;
+  function cameraErrorMessage(error) {
+    const details = String((error && error.message) || error || "").toLowerCase();
 
-    try {
-      const video = document.getElementById("cameraPreview");
-      const codes = await cameraDetector.detect(video);
-      if (codes.length && codes[0].rawValue) {
-        const rawCode = codes[0].rawValue;
-        stopCamera();
-        checkIn(rawCode);
-        document.getElementById("cameraMessage").textContent =
-          "Pass scanned. Start the camera again for the next attendee.";
-        return;
-      }
-    } catch (error) {
-      document.getElementById("cameraMessage").textContent =
-        "Camera reading failed. You can enter the pass code manually.";
-      stopCamera();
-      document.querySelector(".manual-entry").open = true;
-      return;
+    if (details.includes("notallowed") || details.includes("permission")) {
+      return "Camera permission is blocked. Allow camera access for this site in your browser settings, then try again.";
+    }
+    if (details.includes("notfound") || details.includes("no camera")) {
+      return "No camera was found on this device. You can enter the pass code below.";
+    }
+    if (details.includes("notreadable") || details.includes("in use")) {
+      return "The camera is busy in another app. Close that app and try again.";
+    }
+    if (details.includes("secure") || details.includes("https")) {
+      return "Camera access needs a secure page. Open EventPass on its HTTPS site or through localhost.";
     }
 
-    window.requestAnimationFrame(readCameraFrame);
+    return "The camera could not start. Check browser permission and close any app already using the camera.";
   }
 
   function attachEvents() {
     document.addEventListener("click", function (event) {
-      const roleButton = event.target.closest("[data-set-role]");
-      if (roleButton) {
-        const nextRole = roleButton.getAttribute("data-set-role");
-        if (window.EventPass.Store.getPrefs().role !== nextRole) {
-          window.EventPass.Store.savePrefs({ role: nextRole });
-          window.location.hash = "home";
-          render("home");
-        }
+      const menuToggle = event.target.closest("[data-organizer-menu-toggle]");
+      if (menuToggle) {
+        const menu = document.getElementById("organizerMenu");
+        menu.hidden = !menu.hidden;
+        menuToggle.setAttribute("aria-expanded", String(!menu.hidden));
+        return;
+      }
+
+      if (!event.target.closest(".organizer-menu-anchor")) closeOrganizerMenu();
+
+      const themeToggle = event.target.closest("[data-theme-toggle]");
+      if (themeToggle) {
+        const darkMode = !window.EventPass.Store.getPrefs().darkMode;
+        window.EventPass.Store.savePrefs({ darkMode: darkMode });
+        syncTheme();
+        return;
+      }
+
+      if (event.target.closest("[data-return-attendee]")) {
+        window.EventPass.Store.savePrefs({ role: "attendee" });
+        window.location.hash = "home";
+        render("home");
         return;
       }
 
@@ -443,10 +523,15 @@
         const route = routeLink.getAttribute("data-route");
         const role = routeLink.getAttribute("data-role");
         const eventId = routeLink.getAttribute("data-event-id");
-        if (role) window.EventPass.Store.savePrefs({ role: role });
+        if (routeLink.hasAttribute("data-organizer-route")) {
+          window.EventPass.Store.savePrefs({ role: "organizer" });
+        } else if (role) {
+          window.EventPass.Store.savePrefs({ role: role });
+        }
         if (eventId) window.EventPass.Store.savePrefs({ lastEventId: eventId });
         window.location.hash = route;
         render(route);
+        closeOrganizerMenu();
 
         const menu = document.getElementById("mobileNav");
         if (menu.classList.contains("show") && window.bootstrap) {
@@ -565,7 +650,15 @@
       }
 
       if (event.target.closest("#startCamera")) startCamera();
-      if (event.target.closest("#stopCamera")) stopCamera();
+      const stopButton = event.target.closest("#stopCamera");
+      if (stopButton) {
+        const wasWaiting = stopButton.textContent === "Cancel";
+        stopCamera(
+          wasWaiting
+            ? "Camera request canceled. Select Start Camera to try again."
+            : "Camera stopped. Select Start Camera to scan again.",
+        );
+      }
     });
 
     document.addEventListener("submit", function (event) {
@@ -667,6 +760,14 @@
       render(window.location.hash.replace(/^#/, "") || "home");
     });
 
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape") return;
+      const menu = document.getElementById("organizerMenu");
+      if (menu.hidden) return;
+      closeOrganizerMenu();
+      document.getElementById("organizerMenuToggle").focus();
+    });
+
     window.addEventListener("eventpass:storage-error", function (event) {
       const message =
         event.detail && event.detail.message
@@ -696,6 +797,7 @@
   App.start = function () {
     attachEvents();
     window.EventPass.Store.initSampleData();
+    syncTheme();
     render(window.location.hash.replace(/^#/, "") || "home");
   };
 

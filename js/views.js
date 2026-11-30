@@ -69,28 +69,57 @@
       </article>`;
   }
 
-  function attendeeEventRow(event, contact) {
+  function attendeeEventAction(event, contact) {
     const pass = window.EventPass.Store.getPassForAttendeeEvent(event.eventId, contact);
     const remaining = Math.max(0, Number(event.capacity) - Number(event.issuedCount));
-    let action;
 
     if (pass && pass.status !== "Revoked") {
-      action = `<button class="text-button" type="button" data-view-pass="${escapeHtml(pass.passId)}">View pass</button>`;
-    } else if (remaining > 0) {
-      action = `<button class="text-button primary-link" type="button" data-register-event="${escapeHtml(event.eventId)}">${pass ? "Get a replacement" : "Register"}</button>`;
-    } else {
-      action = '<span class="availability full">Full</span>';
+      return `<button class="button button-secondary" type="button" data-view-pass="${escapeHtml(pass.passId)}">View pass</button>`;
     }
+    if (remaining <= 0) return '<span class="availability full">Event is full</span>';
+
+    const label = pass ? "Get a replacement" : "Register";
+    return `<button class="button button-primary" type="button" data-register-event="${escapeHtml(event.eventId)}">${label}</button>`;
+  }
+
+  function eventArt(event) {
+    const name = String(event.name || "").toLowerCase();
+    if (/tech|summit|conference/.test(name)) return "tech";
+    if (/startup|demo|pitch/.test(name)) return "startup";
+    return "community";
+  }
+
+  function attendeeEventCard(event, contact) {
+    const date = new Date(event.date);
+    const month = Number.isNaN(date.getTime())
+      ? "TBA"
+      : new Intl.DateTimeFormat(undefined, { month: "short" }).format(date).toUpperCase();
+    const day = Number.isNaN(date.getTime())
+      ? "—"
+      : new Intl.DateTimeFormat(undefined, { day: "2-digit" }).format(date);
+    const remaining = Math.max(0, Number(event.capacity) - Number(event.issuedCount));
+    const spots = remaining === 1 ? "1 spot left" : `${remaining} spots left`;
 
     return `
-      <article class="attendee-event-row">
-        <div class="event-date"><span>${escapeHtml(new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(event.date)))}</span><strong>${escapeHtml(new Intl.DateTimeFormat(undefined, { day: "2-digit" }).format(new Date(event.date)))}</strong></div>
-        <div class="event-description">
-          <h3>${escapeHtml(event.name)}</h3>
-          <p>${escapeHtml(formatDate(event.date))} · ${escapeHtml(event.venue)}</p>
-          <span class="availability">${remaining} spots left</span>
+      <article class="event-title-card">
+        <div class="event-poster" data-event-art="${eventArt(event)}">
+          <div class="poster-topline"><span>EVENTPASS</span><span>${month} ${day}</span></div>
+          <div class="poster-shape poster-shape-one" aria-hidden="true"></div>
+          <div class="poster-shape poster-shape-two" aria-hidden="true"></div>
+          <div class="poster-date" aria-label="${month} ${day}"><span>${month}</span><strong>${day}</strong></div>
+          <div class="poster-title">
+            <p>${eventArt(event) === "tech" ? "Ideas · Technology" : eventArt(event) === "startup" ? "People · New ideas" : "Local · Together"}</p>
+            <h3>${escapeHtml(event.name)}</h3>
+          </div>
         </div>
-        <div class="attendee-row-action">${action}</div>
+        <div class="event-card-details">
+          <div class="event-card-facts">
+            <p><i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(formatDate(event.date))}</p>
+            <p><i class="bi bi-geo-alt" aria-hidden="true"></i>${escapeHtml(event.venue)}</p>
+            <span class="availability${remaining === 0 ? " full" : ""}">${remaining ? spots : "Sold out"}</span>
+          </div>
+          <div class="event-card-action">${attendeeEventAction(event, contact)}</div>
+        </div>
       </article>`;
   }
 
@@ -115,23 +144,38 @@
       const prefs = window.EventPass.Store.getPrefs();
       const events = window.EventPass.Store.getEvents();
       const passes = window.EventPass.Store.getPassesForAttendee(prefs.attendeeContact);
-      const upcomingEvents = events.filter(function (event) {
-        return new Date(event.date).getTime() >= Date.now();
-      });
+      const upcomingEvents = events
+        .filter(function (event) {
+          return new Date(event.date).getTime() >= Date.now();
+        })
+        .sort(function (left, right) {
+          return new Date(left.date) - new Date(right.date);
+        });
 
       return `
-        ${pageHeading(`Hello, ${prefs.attendeeName}`, "Your events and tickets, in one place.", '<a class="button button-secondary" href="#browse-events" data-route="browse-events">Find an event</a>')}
+        <section class="attendee-hero">
+          <div class="attendee-hero-copy">
+            <p class="attendee-hero-kicker">YOUR EVENT GUIDE</p>
+            <h1>Good to see you,<br>${escapeHtml(prefs.attendeeName.split(" ")[0])}.</h1>
+            <p>Find something worth going out for. Your tickets will be here when you need them.</p>
+            <a class="button attendee-hero-button" href="#browse-events" data-route="browse-events"><i class="bi bi-compass" aria-hidden="true"></i> Explore events</a>
+          </div>
+          <div class="attendee-hero-ticket" aria-hidden="true">
+            <span>YOUR WALLET</span><strong>${String(passes.length).padStart(2, "0")}</strong><small>${passes.length === 1 ? "pass ready" : "passes ready"}</small>
+            <i class="bi bi-ticket-perforated"></i>
+          </div>
+        </section>
         <section class="section-block">
           <div class="section-heading"><div><h2>My passes</h2><p>${passes.length} ${passes.length === 1 ? "ticket" : "tickets"} saved</p></div><a class="text-button" href="#attendee-pass" data-route="attendee-pass">View all passes</a></div>
           <div class="pass-list">${passes.length ? passes.slice(0, 3).map(passRow).join("") : '<p class="empty-line">You have no passes yet. Browse events and register for one.</p>'}</div>
         </section>
         <section class="section-block">
           <div class="section-heading"><div><h2>Events coming up</h2><p>There are ${upcomingEvents.length} upcoming ${upcomingEvents.length === 1 ? "event" : "events"}.</p></div><a class="text-button" href="#browse-events" data-route="browse-events">Browse events</a></div>
-          <div class="attendee-event-list">${
+          <div class="event-title-grid">${
             upcomingEvents
               .slice(0, 4)
               .map(function (event) {
-                return attendeeEventRow(event, prefs.attendeeContact);
+                return attendeeEventCard(event, prefs.attendeeContact);
               })
               .join("") || '<p class="empty-line">No upcoming events are listed right now.</p>'
           }</div>
@@ -183,11 +227,11 @@
     return `
       ${pageHeading("Find an event", "Browse the upcoming events and save a pass.")}
       <section class="section-block">
-        <div class="attendee-event-list">${
+        <div class="event-title-grid">${
           events.length
             ? events
                 .map(function (event) {
-                  return attendeeEventRow(event, attendeeContact);
+                  return attendeeEventCard(event, attendeeContact);
                 })
                 .join("")
             : '<p class="empty-line">No events are listed yet. Check back later.</p>'
@@ -310,9 +354,12 @@
       <div class="scanner-layout">
         <section class="scanner-panel">
           <div class="form-field"><label for="scanEvent">Event</label><select id="scanEvent"${events.length ? "" : " disabled"}>${options || '<option value="">No events yet</option>'}</select></div>
-          <div class="camera-stage"><video id="cameraPreview" class="camera-preview d-none" playsinline muted></video><div id="cameraPrompt" class="camera-prompt"><span class="camera-symbol" aria-hidden="true">QR</span><p>Hold the attendee’s QR code in front of the camera.</p></div></div>
+          <div class="camera-stage">
+            <div id="cameraReader" class="camera-reader"></div>
+            <div id="cameraPrompt" class="camera-prompt"><i class="camera-symbol bi bi-qr-code-scan" aria-hidden="true"></i><p>Start the camera, then hold the attendee’s QR code inside the frame.</p></div>
+          </div>
           <div class="scanner-actions"><button class="button button-primary" id="startCamera" type="button"${events.length ? "" : " disabled"}>Start camera</button><button class="button button-secondary d-none" id="stopCamera" type="button">Stop camera</button></div>
-          <p id="cameraMessage" class="form-note" aria-live="polite">Camera access works on HTTPS or localhost. You can also enter the pass code below.</p>
+          <p id="cameraMessage" class="form-note" aria-live="polite">Camera scanning needs HTTPS or localhost and your browser’s camera permission.</p>
           <details class="manual-entry"><summary>Enter a pass code instead</summary><form id="scanForm" class="pt-3"><div class="form-field"><label for="scanCode">Pass code</label><textarea id="scanCode" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="EP1|EVT-1001|PASS-1001|…"></textarea></div><button class="button button-secondary" type="submit">Check pass</button></form></details>
         </section>
         <aside class="scan-side"><h2>Latest scan</h2><div id="scanResult" class="scan-result scan-empty" aria-live="polite" role="status"><strong>Ready</strong><p>Scan or enter a pass code.</p></div><div id="scanHistory" class="scan-history"></div></aside>

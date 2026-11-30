@@ -159,6 +159,10 @@
     const existingEvents = Store.getEvents();
     if (!force && existingEvents.length > 0) {
       migrateOldPasses();
+      const prefs = Store.getPrefs();
+      if (!prefs.workspaceModeUpdated) {
+        Store.savePrefs({ role: "attendee", workspaceModeUpdated: true });
+      }
       return;
     }
 
@@ -169,11 +173,12 @@
 
     if (force || read(keys.prefs, null) === null) {
       write(keys.prefs, {
-        role: "organizer",
+        role: "attendee",
         lastEventId: "EVT-1001",
         sortOrder: "newest",
         attendeeName: "Aarav Sharma",
         attendeeContact: "aarav@example.com",
+        darkMode: false,
       });
     }
   };
@@ -533,11 +538,12 @@
   Store.getPrefs = function () {
     return Object.assign(
       {
-        role: "organizer",
+        role: "attendee",
         lastEventId: "",
         sortOrder: "newest",
         attendeeName: "Aarav Sharma",
         attendeeContact: "aarav@example.com",
+        darkMode: false,
       },
       read(keys.prefs, {}),
     );
