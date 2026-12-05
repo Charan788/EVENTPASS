@@ -159,6 +159,10 @@
     const existingEvents = Store.getEvents();
     if (!force && existingEvents.length > 0) {
       migrateOldPasses();
+      const prefs = Store.getPrefs();
+      if (!prefs.workspaceModeUpdated) {
+        Store.savePrefs({ role: "attendee", workspaceModeUpdated: true });
+      }
       return;
     }
 
@@ -169,9 +173,12 @@
 
     if (force || read(keys.prefs, null) === null) {
       write(keys.prefs, {
-        role: "organizer",
+        role: "attendee",
         lastEventId: "EVT-1001",
         sortOrder: "newest",
+        attendeeName: "Aarav Sharma",
+        attendeeContact: "aarav@example.com",
+        darkMode: false,
       });
     }
   };
@@ -289,6 +296,42 @@
     Store.updateEventCounts(event.eventId, { issuedCount: event.issuedCount + 1 });
 
     return { ok: true, pass: pass };
+  };
+
+  Store.registerForEvent = function (details) {
+    const attendeeName = String(details.attendeeName || "").trim();
+    const contact = String(details.contact || "")
+      .trim()
+      .toLowerCase();
+    const event = Store.getEventById(details.eventId);
+
+    if (!event) return { ok: false, error: "Choose an event that exists." };
+    if (!attendeeName) return { ok: false, error: "Enter your name." };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
+      return { ok: false, error: "Enter a valid email address." };
+    }
+
+    const existingPass = Store.getPasses(event.eventId).find(function (pass) {
+      return (
+        String(pass.contact || "")
+          .trim()
+          .toLowerCase() === contact
+      );
+    });
+
+    if (existingPass && existingPass.status === "Revoked") {
+      const replacement = Store.reissuePass(existingPass.passId);
+      return replacement.ok ? { ok: true, pass: replacement.newPass, reissued: true } : replacement;
+    }
+    if (existingPass) {
+      return { ok: false, error: "You already have a pass for this event.", pass: existingPass };
+    }
+
+    return Store.issuePass({
+      eventId: event.eventId,
+      attendeeName: attendeeName,
+      contact: contact,
+    });
   };
 
   Store.revokePass = function (passId) {
@@ -427,6 +470,29 @@
     );
   };
 
+  Store.getPassesForAttendee = function (contact) {
+    const attendeeContact = String(contact || "")
+      .trim()
+      .toLowerCase();
+    if (!attendeeContact) return [];
+
+    return Store.getPasses().filter(function (pass) {
+      return (
+        String(pass.contact || "")
+          .trim()
+          .toLowerCase() === attendeeContact
+      );
+    });
+  };
+
+  Store.getPassForAttendeeEvent = function (eventId, contact) {
+    return (
+      Store.getPassesForAttendee(contact).find(function (pass) {
+        return pass.eventId === eventId;
+      }) || null
+    );
+  };
+
   Store.updateEventCounts = function (eventId, counts) {
     const events = Store.getEvents();
     const event = events.find(function (item) {
@@ -470,11 +536,17 @@
   };
 
   Store.getPrefs = function () {
-    return read(keys.prefs, {
-      role: "organizer",
-      lastEventId: "",
-      sortOrder: "newest",
-    });
+    return Object.assign(
+      {
+        role: "attendee",
+        lastEventId: "",
+        sortOrder: "newest",
+        attendeeName: "Aarav Sharma",
+        attendeeContact: "aarav@example.com",
+        darkMode: false,
+      },
+      read(keys.prefs, {}),
+    );
   };
 
   Store.getProfile = function () {
