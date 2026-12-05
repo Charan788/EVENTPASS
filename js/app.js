@@ -29,15 +29,18 @@
   let requestedPassId = "";
 
   function escapeHtml(value) {
-    return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) {
-      return {
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      }[character];
-    });
+    return String(value == null ? "" : value).replace(
+      /[&<>"']/g,
+      function (character) {
+        return {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        }[character];
+      },
+    );
   }
 
   function showAlert(message, kind) {
@@ -47,9 +50,24 @@
     banner.classList.remove("d-none");
   }
 
+  function showAuthMessage(message, kind) {
+    const target = document.getElementById("authMessage");
+    if (!target) return;
+    target.textContent = message;
+    target.className = "auth-message" + (kind ? " auth-message-" + kind : "");
+  }
+
+  async function enterAccount() {
+    await window.EventPass.Cloud.loadWorkspace();
+    document.body.classList.remove("auth-required");
+    const route = window.location.hash.replace(/^#/, "");
+    render(route && route !== "auth" ? route : "home");
+  }
+
   function syncWorkspaceUI() {
     const role = window.EventPass.Store.getPrefs().role;
-    const navHeading = role === "attendee" ? "Attendee space" : "Organizer workspace";
+    const navHeading =
+      role === "attendee" ? "Attendee space" : "Organizer workspace";
     document.body.classList.toggle("role-attendee", role === "attendee");
     document.body.classList.toggle("role-organizer", role !== "attendee");
 
@@ -58,7 +76,8 @@
     });
     document.getElementById("navHeading").textContent = navHeading;
     document.getElementById("mobileNavHeading").textContent = navHeading;
-    document.querySelector("[data-return-attendee]").hidden = role !== "organizer";
+    document.querySelector("[data-return-attendee]").hidden =
+      role !== "organizer";
     document.querySelector(".organizer-menu-toggle span").textContent =
       role === "organizer" ? "Organizer tools" : "For organizers";
   }
@@ -70,7 +89,10 @@
     button.innerHTML = darkMode
       ? '<i class="bi bi-sun" aria-hidden="true"></i>'
       : '<i class="bi bi-moon-stars" aria-hidden="true"></i>';
-    button.setAttribute("aria-label", darkMode ? "Use light mode" : "Use dark mode");
+    button.setAttribute(
+      "aria-label",
+      darkMode ? "Use light mode" : "Use dark mode",
+    );
     button.title = darkMode ? "Use light mode" : "Use dark mode";
   }
 
@@ -120,7 +142,9 @@
 
   function showQRCode(element, code) {
     if (!element || !window.QRCode) {
-      if (element) element.textContent = "QR display is unavailable. Copy the pass code instead.";
+      if (element)
+        element.textContent =
+          "QR display is unavailable. Copy the pass code instead.";
       return;
     }
 
@@ -243,10 +267,19 @@
         : "");
   }
 
-  function checkIn(rawCode) {
+  async function checkIn(rawCode) {
     const eventSelect = document.getElementById("scanEvent");
     const eventId = eventSelect ? eventSelect.value : "";
-    const result = window.EventPass.Validator.validateAndCheckIn(rawCode, eventId);
+    let result;
+    try {
+      result = await window.EventPass.Cloud.checkIn(eventId, rawCode);
+      await window.EventPass.Cloud.loadWorkspace();
+    } catch (error) {
+      result = {
+        status: "Invalid",
+        message: error.message || "The pass could not be checked. Try again.",
+      };
+    }
     showScanResult(result);
     renderScanHistory(eventId);
     const input = document.getElementById("scanCode");
@@ -256,14 +289,25 @@
   function render(route) {
     stopCamera();
     currentRoute = route || "home";
-    const activeRoute = currentRoute;
+    let activeRoute = currentRoute;
     const views = window.EventPass.Views;
     const target = document.getElementById("screenContent");
+
+    const signedIn = Boolean(window.EventPass.Cloud.getUser());
+    const showAuth = !signedIn || activeRoute === "auth";
+    document.body.classList.toggle("auth-required", showAuth);
+    if (showAuth) {
+      currentRoute = "auth";
+      target.innerHTML = views.renderAuth();
+      syncTheme();
+      return;
+    }
 
     const role = window.EventPass.Store.getPrefs().role;
     if (role === "attendee" && organizerRoutes.indexOf(activeRoute) !== -1) {
       target.innerHTML = views.renderRoleGuard(routeLabels[activeRoute]);
-    } else if (activeRoute === "home") target.innerHTML = views.renderHome(role);
+    } else if (activeRoute === "home")
+      target.innerHTML = views.renderHome(role);
     else if (activeRoute === "browse-events") {
       target.innerHTML = views.renderBrowseEvents(
         window.EventPass.Store.getPrefs().attendeeContact,
@@ -275,11 +319,16 @@
         prefs.attendeeName,
         prefs.attendeeContact,
       );
-    } else if (activeRoute === "events") target.innerHTML = views.renderEventList();
-    else if (activeRoute === "create-event") target.innerHTML = views.renderEventForm();
+    } else if (activeRoute === "events")
+      target.innerHTML = views.renderEventList();
+    else if (activeRoute === "create-event")
+      target.innerHTML = views.renderEventForm();
     else if (activeRoute === "edit-event") {
-      target.innerHTML = views.renderEventForm(window.EventPass.Store.getPrefs().lastEventId);
-    } else if (activeRoute === "issue-passes") target.innerHTML = views.renderIssuePasses();
+      target.innerHTML = views.renderEventForm(
+        window.EventPass.Store.getPrefs().lastEventId,
+      );
+    } else if (activeRoute === "issue-passes")
+      target.innerHTML = views.renderIssuePasses();
     else if (activeRoute === "attendee-pass") {
       const prefs = window.EventPass.Store.getPrefs();
       const contact = prefs.attendeeContact;
@@ -287,7 +336,11 @@
         prefs.role === "organizer"
           ? window.EventPass.Store.getPasses()
           : window.EventPass.Store.getPassesForAttendee(contact);
-      target.innerHTML = views.renderAttendeePass(requestedPassId, contact, prefs.role);
+      target.innerHTML = views.renderAttendeePass(
+        requestedPassId,
+        contact,
+        prefs.role,
+      );
       if (
         requestedPassId &&
         visiblePasses.some(function (pass) {
@@ -299,9 +352,15 @@
         const firstPass = visiblePasses[0];
         if (firstPass) showPass(firstPass.passId);
       }
-    } else if (activeRoute === "scanner") target.innerHTML = views.renderScanner();
+    } else if (activeRoute === "scanner")
+      target.innerHTML = views.renderScanner();
     else if (activeRoute === "dashboard") {
-      const events = window.EventPass.Store.getEvents();
+      const user = window.EventPass.Cloud.getUser();
+      const events = window.EventPass.Store.getEvents().filter(
+        function (event) {
+          return event.ownerId === user.id;
+        },
+      );
       const savedEventId = window.EventPass.Store.getPrefs().lastEventId;
       if (
         !events.some(function (event) {
@@ -314,13 +373,20 @@
           ? savedEventId
           : (events[0] && events[0].eventId) || "";
       }
-      target.innerHTML = views.renderDashboard(dashboardEventId, dashboardFilters);
-    } else if (activeRoute === "profile") target.innerHTML = views.renderProfile();
+      target.innerHTML = views.renderDashboard(
+        dashboardEventId,
+        dashboardFilters,
+      );
+    } else if (activeRoute === "profile")
+      target.innerHTML = views.renderProfile();
     else if (activeRoute === "about") target.innerHTML = views.renderAbout();
     else target.innerHTML = views.renderHome(role);
 
     document.querySelectorAll("[data-route]").forEach(function (link) {
-      link.classList.toggle("active", link.getAttribute("data-route") === activeRoute);
+      link.classList.toggle(
+        "active",
+        link.getAttribute("data-route") === activeRoute,
+      );
     });
     syncWorkspaceUI();
     syncTheme();
@@ -422,7 +488,8 @@
     const stopButton = document.getElementById("stopCamera");
     stopButton.textContent = "Cancel";
     stopButton.classList.remove("d-none");
-    message.textContent = "Waiting for camera permission. Choose Allow in your browser if asked.";
+    message.textContent =
+      "Waiting for camera permission. Choose Allow in your browser if asked.";
 
     try {
       await scanner.start(
@@ -465,7 +532,9 @@
   }
 
   function cameraErrorMessage(error) {
-    const details = String((error && error.message) || error || "").toLowerCase();
+    const details = String(
+      (error && error.message) || error || "",
+    ).toLowerCase();
 
     if (details.includes("notallowed") || details.includes("permission")) {
       return "Camera permission is blocked. Allow camera access for this site in your browser settings, then try again.";
@@ -484,7 +553,18 @@
   }
 
   function attachEvents() {
-    document.addEventListener("click", function (event) {
+    document.addEventListener("click", async function (event) {
+      if (event.target.closest("[data-sign-out]")) {
+        try {
+          await window.EventPass.Cloud.signOut();
+          window.location.hash = "auth";
+          render("auth");
+        } catch (error) {
+          showAlert(error.message || "Could not sign out.", "warning");
+        }
+        return;
+      }
+
       const menuToggle = event.target.closest("[data-organizer-menu-toggle]");
       if (menuToggle) {
         const menu = document.getElementById("organizerMenu");
@@ -505,6 +585,14 @@
 
       if (event.target.closest("[data-return-attendee]")) {
         window.EventPass.Store.savePrefs({ role: "attendee" });
+        try {
+          await window.EventPass.Cloud.saveRole("attendee");
+        } catch (error) {
+          showAlert(
+            error.message || "Could not save this workspace choice.",
+            "warning",
+          );
+        }
         window.location.hash = "home";
         render("home");
         return;
@@ -513,7 +601,10 @@
       const registerButton = event.target.closest("[data-register-event]");
       if (registerButton) {
         const eventId = registerButton.getAttribute("data-register-event");
-        window.EventPass.Store.savePrefs({ lastEventId: eventId, role: "attendee" });
+        window.EventPass.Store.savePrefs({
+          lastEventId: eventId,
+          role: "attendee",
+        });
         window.location.hash = "register-event";
         render("register-event");
         return;
@@ -527,6 +618,15 @@
         const eventId = routeLink.getAttribute("data-event-id");
         if (routeLink.hasAttribute("data-organizer-route")) {
           window.EventPass.Store.savePrefs({ role: "organizer" });
+          try {
+            await window.EventPass.Cloud.saveRole("organizer");
+          } catch (error) {
+            showAlert(
+              error.message || "Could not open organizer tools.",
+              "warning",
+            );
+            return;
+          }
         } else if (role) {
           window.EventPass.Store.savePrefs({ role: role });
         }
@@ -580,7 +680,8 @@
         if (currentRoute === "attendee-pass") showPass(passId);
         else {
           requestedPassId = passId;
-          if (pass) window.EventPass.Store.savePrefs({ lastEventId: pass.eventId });
+          if (pass)
+            window.EventPass.Store.savePrefs({ lastEventId: pass.eventId });
           window.location.hash = "attendee-pass";
           render("attendee-pass");
         }
@@ -596,7 +697,9 @@
       const resetButton = event.target.closest("[data-reset-demo]");
       if (
         resetButton &&
-        window.confirm("Reset all events, passes, and scan history to the sample data?")
+        window.confirm(
+          "Reset all events, passes, and scan history to the sample data?",
+        )
       ) {
         window.EventPass.Store.resetDemoData();
         render("home");
@@ -605,26 +708,65 @@
 
       if (event.target.closest("[data-switch-organizer]")) {
         window.EventPass.Store.savePrefs({ role: "organizer" });
+        try {
+          await window.EventPass.Cloud.saveRole("organizer");
+        } catch (error) {
+          showAlert(
+            error.message || "Could not switch to organizer tools.",
+            "warning",
+          );
+        }
         render(currentRoute);
       }
 
       const revokeButton = event.target.closest("[data-revoke-pass]");
       if (revokeButton) {
-        const result = window.EventPass.Store.revokePass(
-          revokeButton.getAttribute("data-revoke-pass"),
-        );
+        const passId = revokeButton.getAttribute("data-revoke-pass");
+        const result = window.EventPass.Store.revokePass(passId);
+        if (result.ok) {
+          try {
+            await window.EventPass.Cloud.revokePass(passId);
+            await window.EventPass.Cloud.loadWorkspace();
+          } catch (error) {
+            await window.EventPass.Cloud.loadWorkspace();
+            render("dashboard");
+            showAlert(
+              error.message || "The pass could not be revoked.",
+              "warning",
+            );
+            return;
+          }
+        }
         render("dashboard");
-        showAlert(result.ok ? "Pass revoked." : result.error, result.ok ? "success" : "warning");
+        showAlert(
+          result.ok ? "Pass revoked." : result.error,
+          result.ok ? "success" : "warning",
+        );
       }
 
       const reissueButton = event.target.closest("[data-reissue-pass]");
       if (reissueButton) {
-        const result = window.EventPass.Store.reissuePass(
-          reissueButton.getAttribute("data-reissue-pass"),
-        );
+        const oldPassId = reissueButton.getAttribute("data-reissue-pass");
+        const result = window.EventPass.Store.reissuePass(oldPassId);
+        if (result.ok) {
+          try {
+            await window.EventPass.Cloud.reissuePass(oldPassId, result.newPass);
+            await window.EventPass.Cloud.loadWorkspace();
+          } catch (error) {
+            await window.EventPass.Cloud.loadWorkspace();
+            render("dashboard");
+            showAlert(
+              error.message || "The pass could not be reissued.",
+              "warning",
+            );
+            return;
+          }
+        }
         render("dashboard");
         showAlert(
-          result.ok ? "Replacement pass created: " + result.newPass.passId : result.error,
+          result.ok
+            ? "Replacement pass created: " + result.newPass.passId
+            : result.error,
           result.ok ? "success" : "warning",
         );
       }
@@ -633,7 +775,8 @@
       if (viewPassButton) {
         requestedPassId = viewPassButton.getAttribute("data-view-pass");
         const pass = window.EventPass.Store.getPassById(requestedPassId);
-        if (pass) window.EventPass.Store.savePrefs({ lastEventId: pass.eventId });
+        if (pass)
+          window.EventPass.Store.savePrefs({ lastEventId: pass.eventId });
         window.location.hash = "attendee-pass";
         render("attendee-pass");
       }
@@ -647,7 +790,8 @@
 
       const filterButton = event.target.closest("[data-status-filter]");
       if (filterButton) {
-        dashboardFilters.status = filterButton.getAttribute("data-status-filter");
+        dashboardFilters.status =
+          filterButton.getAttribute("data-status-filter");
         render("dashboard");
       }
 
@@ -663,7 +807,47 @@
       }
     });
 
-    document.addEventListener("submit", function (event) {
+    document.addEventListener("submit", async function (event) {
+      if (event.target.id === "loginForm") {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(event.target).entries());
+        const button = event.target.querySelector('[type="submit"]');
+        button.disabled = true;
+        showAuthMessage("Signing in…");
+        try {
+          await window.EventPass.Cloud.signIn(values.email, values.password);
+          await enterAccount();
+        } catch (error) {
+          showAuthMessage(error.message || "Could not sign in.", "error");
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      if (event.target.id === "signupForm") {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(event.target).entries());
+        const button = event.target.querySelector('[type="submit"]');
+        button.disabled = true;
+        showAuthMessage("Creating your account…");
+        try {
+          const result = await window.EventPass.Cloud.signUp(values);
+          if (result.session) await enterAccount();
+          else
+            showAuthMessage(
+              "Account created. Check your email to confirm it, then sign in.",
+              "success",
+            );
+        } catch (error) {
+          showAuthMessage(
+            error.message || "Could not create the account.",
+            "error",
+          );
+        } finally {
+          button.disabled = false;
+        }
+      }
+
       if (event.target.id === "eventForm") {
         event.preventDefault();
         const values = validateEventForm(event.target);
@@ -671,10 +855,24 @@
 
         const eventId = event.target.getAttribute("data-event-id");
         if (eventId) values.eventId = eventId;
-        window.EventPass.Store.saveEvent(values);
+        const savedEvent = window.EventPass.Store.saveEvent(values);
+        try {
+          await window.EventPass.Cloud.saveEvent(savedEvent);
+          await window.EventPass.Cloud.loadWorkspace();
+        } catch (error) {
+          await window.EventPass.Cloud.loadWorkspace();
+          showAlert(
+            error.message || "The event could not be saved.",
+            "warning",
+          );
+          return;
+        }
         window.location.hash = "events";
         render("events");
-        showAlert(eventId ? "Event details updated." : "Event created.", "success");
+        showAlert(
+          eventId ? "Event details updated." : "Event created.",
+          "success",
+        );
       }
 
       if (event.target.id === "issuePassForm") {
@@ -688,8 +886,19 @@
           return;
         }
 
+        try {
+          await window.EventPass.Cloud.issuePass(result.pass);
+          await window.EventPass.Cloud.loadWorkspace();
+        } catch (error) {
+          await window.EventPass.Cloud.loadWorkspace();
+          message.className = "alert alert-warning mt-3";
+          message.textContent = error.message || "The pass could not be saved.";
+          return;
+        }
+
         message.className = "alert alert-success mt-3";
-        message.textContent = "Pass created for " + result.pass.attendeeName + ".";
+        message.textContent =
+          "Pass created for " + result.pass.attendeeName + ".";
         event.target.reset();
         document.getElementById("passEvent").value = values.eventId;
         showIssuedPass(result.pass);
@@ -699,6 +908,17 @@
         event.preventDefault();
         const values = Object.fromEntries(new FormData(event.target).entries());
         window.EventPass.Store.saveProfile(values);
+        try {
+          await window.EventPass.Cloud.saveProfile(
+            window.EventPass.Store.getProfile(),
+          );
+        } catch (error) {
+          showAlert(
+            error.message || "The profile could not be saved.",
+            "warning",
+          );
+          return;
+        }
         render("profile");
         showAlert("Profile saved.", "success");
       }
@@ -716,7 +936,9 @@
         const emailError = document.getElementById("registerEmailError");
         const error = document.getElementById("registerError");
         nameError.textContent = values.attendeeName ? "" : "Enter your name.";
-        emailError.textContent = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.contact)
+        emailError.textContent = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+          values.contact,
+        )
           ? ""
           : "Enter a valid email address.";
         if (nameError.textContent || emailError.textContent) return;
@@ -724,6 +946,18 @@
         const result = window.EventPass.Store.registerForEvent(values);
         if (!result.ok) {
           error.textContent = result.error;
+          return;
+        }
+        try {
+          await window.EventPass.Cloud.registerPass(result.pass);
+          await window.EventPass.Cloud.loadWorkspace();
+        } catch (error) {
+          await window.EventPass.Cloud.loadWorkspace();
+          render("register-event");
+          const registerError = document.getElementById("registerError");
+          if (registerError)
+            registerError.textContent =
+              error.message || "Registration could not be saved.";
           return;
         }
         window.EventPass.Store.savePrefs({
@@ -734,7 +968,10 @@
         requestedPassId = result.pass.passId;
         window.location.hash = "attendee-pass";
         render("attendee-pass");
-        showAlert("Your pass is ready. Its code is " + result.pass.passId + ".", "success");
+        showAlert(
+          "Your pass is ready. Its code is " + result.pass.passId + ".",
+          "success",
+        );
       }
 
       if (event.target.id === "scanForm") {
@@ -804,11 +1041,28 @@
     showAlert("CSV exported for " + dashboardEventId + ".", "success");
   }
 
-  App.start = function () {
+  App.start = async function () {
     attachEvents();
-    window.EventPass.Store.initSampleData();
     syncTheme();
-    render(window.location.hash.replace(/^#/, "") || "home");
+    try {
+      await window.EventPass.Cloud.restoreSession();
+      if (window.EventPass.Cloud.getUser()) {
+        await window.EventPass.Cloud.loadWorkspace();
+        const route = window.location.hash.replace(/^#/, "");
+        render(route && route !== "auth" ? route : "home");
+      } else {
+        window.location.hash = "auth";
+        render("auth");
+      }
+    } catch (error) {
+      document.body.classList.add("auth-required");
+      render("auth");
+      showAuthMessage(
+        "Could not connect to Supabase. Check that the database setup SQL has been run.",
+        "error",
+      );
+      console.error("EventPass startup failed:", error);
+    }
   };
 
   window.EventPass.App = App;

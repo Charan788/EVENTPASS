@@ -13,6 +13,27 @@
   };
   const keys = KEYS;
 
+  function makeUniqueToken(prefix, existingItems, property) {
+    let token;
+    do {
+      const randomPart =
+        window.crypto && window.crypto.randomUUID
+          ? window.crypto
+              .randomUUID()
+              .replace(/-/g, "")
+              .slice(0, 12)
+              .toUpperCase()
+          : Date.now().toString(36).toUpperCase() +
+            Math.random().toString(36).slice(2, 8).toUpperCase();
+      token = prefix + "-" + randomPart;
+    } while (
+      existingItems.some(function (item) {
+        return item[property] === token;
+      })
+    );
+    return token;
+  }
+
   function showStorageWarning() {
     try {
       window.dispatchEvent(
@@ -61,7 +82,15 @@
     }
   }
 
-  function makePass(passId, eventId, attendeeName, contact, status, issuedAt, usedAt) {
+  function makePass(
+    passId,
+    eventId,
+    attendeeName,
+    contact,
+    status,
+    issuedAt,
+    usedAt,
+  ) {
     const code = window.EventPass.QR.encodePayload(passId, eventId);
     const parsed = window.EventPass.QR.parsePayload(code);
 
@@ -79,23 +108,7 @@
   }
 
   function makeUniquePassId(passes) {
-    const lastNumber = passes.reduce(function (highest, pass) {
-      const match = String(pass.passId).match(/^PASS-(\d+)$/);
-      return match ? Math.max(highest, Number(match[1])) : highest;
-    }, 1000);
-    let number = lastNumber + 1;
-    let passId = "PASS-" + String(number).padStart(4, "0");
-
-    while (
-      passes.some(function (pass) {
-        return pass.passId === passId;
-      })
-    ) {
-      number += 1;
-      passId = "PASS-" + String(number).padStart(4, "0");
-    }
-
-    return passId;
+    return makeUniqueToken("PASS", passes, "passId");
   }
 
   function makeSampleData() {
@@ -124,12 +137,56 @@
       },
     ];
     const passes = [
-      makePass("PASS-1001", "EVT-1001", "Aarav Sharma", "aarav@example.com", "Valid", now),
-      makePass("PASS-1002", "EVT-1001", "Meera Nair", "meera@example.com", "Valid", now),
-      makePass("PASS-1003", "EVT-1001", "Kabir Rao", "kabir@example.com", "Used", now, earlier),
-      makePass("PASS-1004", "EVT-1001", "Diya Iyer", "diya@example.com", "Revoked", now),
-      makePass("PASS-1005", "EVT-1002", "Ishaan Das", "ishaan@example.com", "Valid", now),
-      makePass("PASS-1006", "EVT-1002", "Sara Khan", "sara@example.com", "Used", now, earlier),
+      makePass(
+        "PASS-1001",
+        "EVT-1001",
+        "Aarav Sharma",
+        "aarav@example.com",
+        "Valid",
+        now,
+      ),
+      makePass(
+        "PASS-1002",
+        "EVT-1001",
+        "Meera Nair",
+        "meera@example.com",
+        "Valid",
+        now,
+      ),
+      makePass(
+        "PASS-1003",
+        "EVT-1001",
+        "Kabir Rao",
+        "kabir@example.com",
+        "Used",
+        now,
+        earlier,
+      ),
+      makePass(
+        "PASS-1004",
+        "EVT-1001",
+        "Diya Iyer",
+        "diya@example.com",
+        "Revoked",
+        now,
+      ),
+      makePass(
+        "PASS-1005",
+        "EVT-1002",
+        "Ishaan Das",
+        "ishaan@example.com",
+        "Valid",
+        now,
+      ),
+      makePass(
+        "PASS-1006",
+        "EVT-1002",
+        "Sara Khan",
+        "sara@example.com",
+        "Used",
+        now,
+        earlier,
+      ),
     ];
     const scans = [
       {
@@ -189,13 +246,20 @@
 
     passes.forEach(function (pass) {
       const oldStatus = String(pass.status || "").toLowerCase();
-      if (oldStatus === "valid" || oldStatus === "used" || oldStatus === "revoked") {
+      if (
+        oldStatus === "valid" ||
+        oldStatus === "used" ||
+        oldStatus === "revoked"
+      ) {
         pass.status = oldStatus.charAt(0).toUpperCase() + oldStatus.slice(1);
         changed = true;
       }
 
       if (!String(pass.code || "").startsWith("EP1|")) {
-        pass.code = window.EventPass.QR.encodePayload(pass.passId, pass.eventId);
+        pass.code = window.EventPass.QR.encodePayload(
+          pass.passId,
+          pass.eventId,
+        );
         pass.signature = window.EventPass.QR.parsePayload(pass.code).signature;
         changed = true;
       }
@@ -247,13 +311,9 @@
       return events[index];
     }
 
-    const lastNumber = events.reduce(function (highest, event) {
-      const match = String(event.eventId).match(/^EVT-(\d+)$/);
-      return match ? Math.max(highest, Number(match[1])) : highest;
-    }, 1000);
     const newEvent = Object.assign(
       {
-        eventId: "EVT-" + String(lastNumber + 1).padStart(4, "0"),
+        eventId: makeUniqueToken("EVT", events, "eventId"),
         issuedCount: 0,
         checkedInCount: 0,
         createdAt: new Date().toISOString(),
@@ -293,7 +353,9 @@
 
     passes.unshift(pass);
     write(keys.passes, passes);
-    Store.updateEventCounts(event.eventId, { issuedCount: event.issuedCount + 1 });
+    Store.updateEventCounts(event.eventId, {
+      issuedCount: event.issuedCount + 1,
+    });
 
     return { ok: true, pass: pass };
   };
@@ -321,10 +383,16 @@
 
     if (existingPass && existingPass.status === "Revoked") {
       const replacement = Store.reissuePass(existingPass.passId);
-      return replacement.ok ? { ok: true, pass: replacement.newPass, reissued: true } : replacement;
+      return replacement.ok
+        ? { ok: true, pass: replacement.newPass, reissued: true }
+        : replacement;
     }
     if (existingPass) {
-      return { ok: false, error: "You already have a pass for this event.", pass: existingPass };
+      return {
+        ok: false,
+        error: "You already have a pass for this event.",
+        pass: existingPass,
+      };
     }
 
     return Store.issuePass({
@@ -338,7 +406,10 @@
     const pass = Store.getPassById(passId);
     if (!pass) return { ok: false, error: "Pass not found." };
     if (pass.status === "Used") {
-      return { ok: false, error: "Cannot revoke a pass that has already been checked in." };
+      return {
+        ok: false,
+        error: "Cannot revoke a pass that has already been checked in.",
+      };
     }
 
     pass.status = "Revoked";
@@ -358,7 +429,11 @@
     }
 
     const event = Store.getEventById(oldPass.eventId);
-    if (!event) return { ok: false, error: "The event for this pass could not be found." };
+    if (!event)
+      return {
+        ok: false,
+        error: "The event for this pass could not be found.",
+      };
 
     const passes = Store.getPasses();
     const newPassId = makeUniquePassId(passes);
@@ -412,7 +487,9 @@
         return pass.status === "Revoked";
       }).length,
       remaining: Math.max(0, (Number(event.capacity) || 0) - issued),
-      checkInRate: issued ? Math.min(100, Math.round((checkedIn / issued) * 100)) : 0,
+      checkInRate: issued
+        ? Math.min(100, Math.round((checkedIn / issued) * 100))
+        : 0,
     };
   };
 
@@ -500,8 +577,10 @@
     });
     if (!event) return null;
 
-    if (Number.isInteger(counts.issuedCount)) event.issuedCount = counts.issuedCount;
-    if (Number.isInteger(counts.checkedInCount)) event.checkedInCount = counts.checkedInCount;
+    if (Number.isInteger(counts.issuedCount))
+      event.issuedCount = counts.issuedCount;
+    if (Number.isInteger(counts.checkedInCount))
+      event.checkedInCount = counts.checkedInCount;
     write(keys.events, events);
     return event;
   };
@@ -518,6 +597,22 @@
           return scan.eventId === eventId;
         })
       : scans;
+  };
+
+  Store.saveScans = function (scans) {
+    write(keys.scans, scans);
+    return scans;
+  };
+
+  Store.clearAccountCache = function () {
+    Store.saveEvents([]);
+    Store.savePasses([]);
+    Store.saveScans([]);
+    const prefs = Store.getPrefs();
+    delete prefs.profile;
+    prefs.attendeeName = "";
+    prefs.attendeeContact = "";
+    write(keys.prefs, prefs);
   };
 
   Store.addScanRecord = function (record) {

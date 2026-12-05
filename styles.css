@@ -1867,6 +1867,85 @@ body.theme-dark .about-copy p {
   color: #c3c4cb;
 }
 
+body.auth-required .menu-button,
+body.auth-required .header-actions,
+body.auth-required .sidebar,
+body.auth-required #mobileNav,
+body.auth-required .mobile-tabs {
+  display: none !important;
+}
+body.auth-required .app-frame {
+  display: block;
+  min-height: calc(100vh - 68px);
+}
+body.auth-required main {
+  width: 100%;
+  max-width: none;
+  min-height: calc(100vh - 68px);
+  margin: 0;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+.auth-page {
+  width: min(100%, 980px);
+  margin: 0 auto;
+  padding: clamp(0.5rem, 3vw, 2rem) 0;
+}
+.auth-intro {
+  max-width: 600px;
+  margin: 0 auto 1.5rem;
+  text-align: center;
+}
+.auth-intro .brand-icon {
+  font-size: 2rem;
+}
+.auth-intro h1 {
+  margin: 0.35rem 0;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  letter-spacing: -0.04em;
+}
+.auth-intro p,
+.auth-hint,
+.auth-form .form-note {
+  color: var(--ep-muted);
+}
+.auth-forms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.auth-form {
+  margin-top: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+.auth-form h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.auth-hint {
+  margin: 0.2rem 0 1.2rem;
+  font-size: 0.9rem;
+}
+.auth-form .button {
+  width: 100%;
+}
+.auth-message {
+  min-height: 1.5rem;
+  margin: 1rem auto 0;
+  text-align: center;
+  color: var(--ep-muted);
+}
+.auth-message-error {
+  color: var(--ep-bad);
+}
+.auth-message-success {
+  color: var(--ep-good);
+}
+@media (max-width: 700px) {
+  .auth-forms {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .attendee-hero-ticket,
   .event-title-card {

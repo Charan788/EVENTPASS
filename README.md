@@ -7,11 +7,12 @@ EventPass is a browser-based event ticketing demo with two separate workspaces. 
 ## Tech stack
 
 - HTML5 and CSS3
-- Vanilla JavaScript (ES6+), with no bundler or backend
+- Vanilla JavaScript (ES6+), with no bundler
 - Bootstrap 5.3.3 and Bootstrap Icons 1.11.3
 - qrcodejs 1.0.0
 - html5-qrcode 2.3.8 for camera-based QR decoding
-- Browser `localStorage`, with an in-memory fallback for the current page session
+- Supabase Auth and Postgres with row-level security
+- Browser `localStorage` for display preferences and a temporary data cache
 
 ## File structure
 
@@ -21,12 +22,16 @@ EventPass/
 ├── README.md
 ├── index.html
 ├── styles.css
-└── js/
+├── js/
+    ├── supabase-config.js
+    ├── supabase.js
     ├── store.js
     ├── qr.js
     ├── validator.js
     ├── views.js
     └── app.js
+└── supabase/
+    └── schema.sql
 ```
 
 The JavaScript files attach their modules to `window.EventPass` and load in the order shown in `index.html`.
@@ -57,14 +62,25 @@ The attendee home page uses event poster cards and a wallet-style pass summary. 
 
 ### Profile
 
-Attendees and organizers can edit their name, email, phone number, and optional organization from **My profile**. The profile is saved in browser preferences and stays on the current browser.
+Attendees and organizers can edit their name, email, phone number, and optional organization from **My profile**. The profile is saved to Supabase and follows the signed-in account.
+
+## Supabase setup
+
+The app uses Supabase email and password accounts. Events are public to browse. Attendees can read their own passes, and organizers can manage passes and scan records only for events they own. Database functions check capacity and record check-ins atomically.
+
+1. In the Supabase Dashboard, open **SQL Editor**, create a new query, and run `supabase/schema.sql` once.
+2. The Project URL and publishable key are configured in `js/supabase-config.js`. The publishable key is intended for browser code; never put a secret or service-role key in this project.
+3. In Supabase **Authentication > URL Configuration**, set the Site URL to your Vercel URL. If email confirmation is enabled, add that URL to the allowed redirect URLs.
+4. Deploy the project, then create an attendee account and an organizer account to try the separate flows.
+
+The database does not receive the old browser sample records. New accounts start with an empty event list. Existing local demo data remains in the browser where it was created.
 
 ## Run locally
 
 Keep the `js` directory beside `index.html`. Open `index.html` in a modern browser, or serve the folder from localhost. Bootstrap, icons, QR generation, and QR scanning load from CDNs, so an internet connection is needed. Camera use requires browser support, permission, and a secure context such as HTTPS or localhost. Opening the file directly may block camera access; manual code entry remains available.
 
-The app stores events, passes, scans, and preferences under `eventpass_events`, `eventpass_passes`, `eventpass_scans`, and `eventpass_prefs`. If browser storage is blocked or full, the app keeps data in memory until the page is closed and displays a warning.
+Supabase stores event, pass, scan, and profile records. Browser storage keeps display preferences and the current signed-in session. If browser storage is blocked, Supabase still stores the account's event data.
 
 ## Demo security boundaries
 
-This is an educational client-side demo. Its deterministic pass checksum and salt are visible in the JavaScript, and local storage can be edited by the browser user. A single-use check-in demonstrates rejecting a second scan after the first check-in, but cannot prevent someone from copying a pass or deciding who uses it first. Production ticketing needs a trusted server, private-key signing such as HMAC or carefully validated JWTs, authenticated organizer permissions, and server-side single-use check-in records.
+This is an educational demo. The browser contains only the public Supabase key; row-level security and database functions control access. QR signing still uses a client-side demo checksum, so this is not production-grade ticket security. Production ticketing needs private-key signing and additional abuse monitoring.

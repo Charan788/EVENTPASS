@@ -4,23 +4,27 @@
   window.EventPass = window.EventPass || {};
 
   function escapeHtml(value) {
-    return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) {
-      return {
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      }[character];
-    });
+    return String(value == null ? "" : value).replace(
+      /[&<>"']/g,
+      function (character) {
+        return {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        }[character];
+      },
+    );
   }
 
   function formatDate(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "Date to be confirmed";
-    return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
-      date,
-    );
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date);
   }
 
   function pageHeading(title, description, action) {
@@ -70,13 +74,20 @@
   }
 
   function attendeeEventAction(event, contact) {
-    const pass = window.EventPass.Store.getPassForAttendeeEvent(event.eventId, contact);
-    const remaining = Math.max(0, Number(event.capacity) - Number(event.issuedCount));
+    const pass = window.EventPass.Store.getPassForAttendeeEvent(
+      event.eventId,
+      contact,
+    );
+    const remaining = Math.max(
+      0,
+      Number(event.capacity) - Number(event.issuedCount),
+    );
 
     if (pass && pass.status !== "Revoked") {
       return `<button class="button button-secondary" type="button" data-view-pass="${escapeHtml(pass.passId)}">View pass</button>`;
     }
-    if (remaining <= 0) return '<span class="availability full">Event is full</span>';
+    if (remaining <= 0)
+      return '<span class="availability full">Event is full</span>';
 
     const label = pass ? "Get a replacement" : "Register";
     return `<button class="button button-primary" type="button" data-register-event="${escapeHtml(event.eventId)}">${label}</button>`;
@@ -93,11 +104,16 @@
     const date = new Date(event.date);
     const month = Number.isNaN(date.getTime())
       ? "TBA"
-      : new Intl.DateTimeFormat(undefined, { month: "short" }).format(date).toUpperCase();
+      : new Intl.DateTimeFormat(undefined, { month: "short" })
+          .format(date)
+          .toUpperCase();
     const day = Number.isNaN(date.getTime())
       ? "—"
       : new Intl.DateTimeFormat(undefined, { day: "2-digit" }).format(date);
-    const remaining = Math.max(0, Number(event.capacity) - Number(event.issuedCount));
+    const remaining = Math.max(
+      0,
+      Number(event.capacity) - Number(event.issuedCount),
+    );
     const spots = remaining === 1 ? "1 spot left" : `${remaining} spots left`;
 
     return `
@@ -139,11 +155,20 @@
 
   const Views = {};
 
+  function organizerEvents() {
+    const user = window.EventPass.Cloud.getUser();
+    return window.EventPass.Store.getEvents().filter(function (event) {
+      return event.ownerId === user.id;
+    });
+  }
+
   Views.renderHome = function (role) {
     if (role === "attendee") {
       const prefs = window.EventPass.Store.getPrefs();
       const events = window.EventPass.Store.getEvents();
-      const passes = window.EventPass.Store.getPassesForAttendee(prefs.attendeeContact);
+      const passes = window.EventPass.Store.getPassesForAttendee(
+        prefs.attendeeContact,
+      );
       const upcomingEvents = events
         .filter(function (event) {
           return new Date(event.date).getTime() >= Date.now();
@@ -177,12 +202,13 @@
               .map(function (event) {
                 return attendeeEventCard(event, prefs.attendeeContact);
               })
-              .join("") || '<p class="empty-line">No upcoming events are listed right now.</p>'
+              .join("") ||
+            '<p class="empty-line">No upcoming events are listed right now.</p>'
           }</div>
         </section>`;
     }
 
-    const events = window.EventPass.Store.getEvents();
+    const events = organizerEvents();
     const stats = events.reduce(
       function (summary, event) {
         summary.capacity += Number(event.capacity) || 0;
@@ -245,7 +271,10 @@
       return `${pageHeading("Register for an event", "Choose an event from the list.")}<p class="empty-line">This event could not be found.</p><a class="text-button" href="#browse-events" data-route="browse-events">Back to events</a>`;
     }
 
-    const remaining = Math.max(0, Number(event.capacity) - Number(event.issuedCount));
+    const remaining = Math.max(
+      0,
+      Number(event.capacity) - Number(event.issuedCount),
+    );
     return `
       ${pageHeading("Register for an event", "Enter your details and we’ll prepare your pass.")}
       <section class="registration-layout">
@@ -267,7 +296,7 @@
   };
 
   Views.renderEventList = function () {
-    const events = window.EventPass.Store.getEvents();
+    const events = organizerEvents();
     return `
       ${pageHeading("Events", "Manage event details, tickets, and check-in.", '<a class="button button-primary" href="#create-event" data-route="create-event">Create event</a>')}
       <section class="section-block">
@@ -284,7 +313,11 @@
   };
 
   Views.renderEventForm = function (editEventId) {
-    const event = editEventId ? window.EventPass.Store.getEventById(editEventId) : null;
+    const event = editEventId
+      ? organizerEvents().find(function (item) {
+          return item.eventId === editEventId;
+        }) || null
+      : null;
     const title = event ? "Edit event" : "Create an event";
 
     return `
@@ -299,7 +332,7 @@
   };
 
   Views.renderIssuePasses = function () {
-    const events = window.EventPass.Store.getEvents();
+    const events = organizerEvents();
     const selectedId = window.EventPass.Store.getPrefs().lastEventId;
     const options = events
       .map(function (event) {
@@ -341,7 +374,7 @@
   };
 
   Views.renderScanner = function () {
-    const events = window.EventPass.Store.getEvents();
+    const events = organizerEvents();
     const selectedId = window.EventPass.Store.getPrefs().lastEventId;
     const options = events
       .map(function (event) {
@@ -373,22 +406,30 @@
   };
 
   Views.renderDashboard = function (activeEventId, filters) {
-    const events = window.EventPass.Store.getEvents();
-    const event = window.EventPass.Store.getEventById(activeEventId);
+    const events = organizerEvents();
+    const event =
+      events.find(function (item) {
+        return item.eventId === activeEventId;
+      }) || null;
     const stats = window.EventPass.Store.getEventStats(activeEventId);
     const search = String((filters && filters.search) || "");
     const activeStatus = (filters && filters.status) || "All";
     const query = search.trim().toLowerCase();
-    const passes = window.EventPass.Store.getPasses(activeEventId).filter(function (pass) {
-      const matchesSearch =
-        !query ||
-        [pass.attendeeName, pass.passId, pass.contact].some(function (value) {
-          return String(value || "")
-            .toLowerCase()
-            .includes(query);
-        });
-      return matchesSearch && (activeStatus === "All" || pass.status === activeStatus);
-    });
+    const passes = window.EventPass.Store.getPasses(activeEventId).filter(
+      function (pass) {
+        const matchesSearch =
+          !query ||
+          [pass.attendeeName, pass.passId, pass.contact].some(function (value) {
+            return String(value || "")
+              .toLowerCase()
+              .includes(query);
+          });
+        return (
+          matchesSearch &&
+          (activeStatus === "All" || pass.status === activeStatus)
+        );
+      },
+    );
     const options = events
       .map(function (item) {
         return `<option value="${escapeHtml(item.eventId)}"${item.eventId === activeEventId ? " selected" : ""}>${escapeHtml(item.name)}</option>`;
@@ -428,6 +469,36 @@
       <section class="about-copy"><h2>How the pass works</h2><p>Each QR code contains an event ID, pass ID, and a demo signature. The scanner checks the signature and pass status. After a valid check-in, the pass is marked Used; scanning it again shows why entry is denied.</p><h2>Demo limits</h2><p>Events, attendee details, passes, and check-ins are stored in this browser. The checksum and salt are visible in the client-side code, so they are not secure against tampering or sharing. Production ticketing needs server-side signing, authenticated organizer access, and a shared check-in service.</p></section>`;
   };
 
+  Views.renderAuth = function () {
+    return `
+      <section class="auth-page">
+        <div class="auth-intro">
+          <span class="brand-icon" aria-hidden="true"><i class="bi bi-ticket-perforated-fill"></i></span>
+          <h1>Welcome to EventPass</h1>
+          <p>Sign in to manage your events or keep your passes ready on any device.</p>
+        </div>
+        <div class="auth-forms">
+          <form id="loginForm" class="form-panel auth-form">
+            <h2>Sign in</h2>
+            <p class="auth-hint">Already have an EventPass account?</p>
+            <div class="form-field"><label for="loginEmail">Email address</label><input id="loginEmail" name="email" type="email" autocomplete="email" required></div>
+            <div class="form-field"><label for="loginPassword">Password</label><input id="loginPassword" name="password" type="password" autocomplete="current-password" required></div>
+            <button class="button button-primary" type="submit">Sign in</button>
+          </form>
+          <form id="signupForm" class="form-panel auth-form">
+            <h2>Create account</h2>
+            <p class="auth-hint">Your events and passes stay with your account.</p>
+            <div class="form-field"><label for="signupName">Full name</label><input id="signupName" name="fullName" type="text" autocomplete="name" maxlength="120" required></div>
+            <div class="form-field"><label for="signupEmail">Email address</label><input id="signupEmail" name="email" type="email" autocomplete="email" required></div>
+            <div class="form-field"><label for="signupPassword">Password</label><input id="signupPassword" name="password" type="password" autocomplete="new-password" minlength="8" required><small class="form-note">Use at least 8 characters.</small></div>
+            <div class="form-field"><label for="signupRole">I’m joining as</label><select id="signupRole" name="role"><option value="attendee">Attendee</option><option value="organizer">Organizer</option></select></div>
+            <button class="button button-primary" type="submit">Create account</button>
+          </form>
+        </div>
+        <p id="authMessage" class="auth-message" role="status" aria-live="polite"></p>
+      </section>`;
+  };
+
   Views.renderProfile = function () {
     const profile = window.EventPass.Store.getProfile();
     const displayName = profile.fullName || "Your name";
@@ -442,7 +513,7 @@
       : "EP";
 
     return `
-      ${pageHeading("Your profile", "Keep your contact details up to date.")}
+      ${pageHeading("Your profile", "Keep your contact details up to date.", '<button class="button button-secondary" type="button" data-sign-out>Sign out</button>')}
       <section class="profile-layout">
         <div class="form-panel profile-summary">
           <div class="profile-avatar" aria-hidden="true">${escapeHtml(initials)}</div>

@@ -19,13 +19,17 @@
   }
 
   function encodePayload(passId, eventId) {
-    return "EP1|" + eventId + "|" + passId + "|" + computeSignature(passId, eventId);
+    return (
+      "EP1|" + eventId + "|" + passId + "|" + computeSignature(passId, eventId)
+    );
   }
 
   function parsePayload(rawCode) {
     if (typeof rawCode !== "string") return null;
 
-    const match = rawCode.trim().match(/^EP1\|([^|]+)\|([^|]+)\|([a-f0-9]{8})$/i);
+    const match = rawCode
+      .trim()
+      .match(/^EP1\|([^|]+)\|([^|]+)\|([a-f0-9]{8})$/i);
     if (!match) return null;
 
     return {
@@ -37,7 +41,8 @@
 
   function verifyPayload(rawCode) {
     const parsed = parsePayload(rawCode);
-    if (!parsed) return { ok: false, reason: "The pass code format is not valid." };
+    if (!parsed)
+      return { ok: false, reason: "The pass code format is not valid." };
 
     const expected = computeSignature(parsed.passId, parsed.eventId);
     if (parsed.signature !== expected) {

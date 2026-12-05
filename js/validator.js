@@ -22,7 +22,10 @@
 
   function validateAndCheckIn(rawCode, activeEventId) {
     if (isScanning) {
-      return { status: "Invalid", message: "A scan is already being checked. Please wait." };
+      return {
+        status: "Invalid",
+        message: "A scan is already being checked. Please wait.",
+      };
     }
     if (!String(rawCode || "").trim()) {
       return { status: "Invalid", message: "Enter or scan a pass code first." };
@@ -77,10 +80,13 @@
           "Pass was already checked in.",
           pass.passId,
         );
-        const usedTime = pass.usedAt ? new Date(pass.usedAt).toLocaleString() : "an earlier time";
+        const usedTime = pass.usedAt
+          ? new Date(pass.usedAt).toLocaleString()
+          : "an earlier time";
         return {
           status: "Already used",
-          message: "This pass was already used at " + usedTime + ". Entry denied.",
+          message:
+            "This pass was already used at " + usedTime + ". Entry denied.",
           pass: pass,
         };
       }
@@ -115,7 +121,13 @@
       window.EventPass.Store.updateEventCounts(activeEventId, {
         checkedInCount: event.checkedInCount + 1,
       });
-      recordAttempt(rawCode, activeEventId, "Valid", "Valid pass. Checked in.", pass.passId);
+      recordAttempt(
+        rawCode,
+        activeEventId,
+        "Valid",
+        "Valid pass. Checked in.",
+        pass.passId,
+      );
 
       return {
         status: "Valid",
