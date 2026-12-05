@@ -89,37 +89,14 @@
     return currentUser;
   };
 
-  Cloud.signIn = async function (email, password) {
-    const result = await requireClient().auth.signInWithPassword({
-      email,
-      password,
-    });
+  Cloud.ensureAnonymousSession = async function () {
+    if (!configured) throw new Error("Supabase is not configured.");
+    if (currentUser) return currentUser;
+
+    const result = await client.auth.signInAnonymously();
     throwIfError(result);
     currentUser = result.data.user;
     return currentUser;
-  };
-
-  Cloud.signUp = async function (details) {
-    const result = await requireClient().auth.signUp({
-      email: details.email,
-      password: details.password,
-      options: {
-        data: {
-          full_name: details.fullName,
-          role: details.role,
-        },
-      },
-    });
-    throwIfError(result);
-    currentUser = result.data.session ? result.data.user : null;
-    return result.data;
-  };
-
-  Cloud.signOut = async function () {
-    const result = await requireClient().auth.signOut();
-    throwIfError(result);
-    currentUser = null;
-    window.EventPass.Store.clearAccountCache();
   };
 
   Cloud.loadWorkspace = async function () {

@@ -62,18 +62,18 @@ The attendee home page uses event poster cards and a wallet-style pass summary. 
 
 ### Profile
 
-Attendees and organizers can edit their name, email, phone number, and optional organization from **My profile**. The profile is saved to Supabase and follows the signed-in account.
+Attendees and organizers can edit their name, email, phone number, and optional organization from **My profile**. Profile details are saved to the current browser's anonymous Supabase session.
 
 ## Supabase setup
 
-The app uses Supabase email and password accounts. Events are public to browse. Attendees can read their own passes, and organizers can manage passes and scan records only for events they own. Database functions check capacity and record check-ins atomically.
+The app does not show a sign-in or sign-up screen. It creates a Supabase anonymous session in the background so the database can keep using row-level security. Enable anonymous sign-ins in the Supabase Dashboard under **Authentication > Sign In / Providers**. Each browser keeps its own anonymous identity; clearing browser data may make that identity and its organizer events inaccessible.
 
 1. In the Supabase Dashboard, open **SQL Editor**, create a new query, and run `supabase/schema.sql` once.
 2. The Project URL and publishable key are configured in `js/supabase-config.js`. The publishable key is intended for browser code; never put a secret or service-role key in this project.
-3. In Supabase **Authentication > URL Configuration**, set the Site URL to your Vercel URL. If email confirmation is enabled, add that URL to the allowed redirect URLs.
-4. Deploy the project, then create an attendee account and an organizer account to try the separate flows.
+3. In Supabase **Authentication > Sign In / Providers**, turn on **Allow anonymous sign-ins**.
+4. Deploy the project and open it. EventPass starts without asking visitors to create an account.
 
-The database does not receive the old browser sample records. New accounts start with an empty event list. Existing local demo data remains in the browser where it was created.
+The database does not receive the old browser sample records. New anonymous sessions start with an empty event list. Existing local demo data remains in the browser where it was created. Anonymous sessions are not recoverable like email accounts, so this setup is best for a demo and should not be used for real ticket sales or sensitive attendee data.
 
 ## Run locally
 

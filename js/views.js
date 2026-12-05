@@ -466,37 +466,7 @@
   Views.renderAbout = function () {
     return `
       ${pageHeading("About EventPass", "A local demo for event registration and single-use check-in.")}
-      <section class="about-copy"><h2>How the pass works</h2><p>Each QR code contains an event ID, pass ID, and a demo signature. The scanner checks the signature and pass status. After a valid check-in, the pass is marked Used; scanning it again shows why entry is denied.</p><h2>Demo limits</h2><p>Events, attendee details, passes, and check-ins are stored in this browser. The checksum and salt are visible in the client-side code, so they are not secure against tampering or sharing. Production ticketing needs server-side signing, authenticated organizer access, and a shared check-in service.</p></section>`;
-  };
-
-  Views.renderAuth = function () {
-    return `
-      <section class="auth-page">
-        <div class="auth-intro">
-          <span class="brand-icon" aria-hidden="true"><i class="bi bi-ticket-perforated-fill"></i></span>
-          <h1>Welcome to EventPass</h1>
-          <p>Sign in to manage your events or keep your passes ready on any device.</p>
-        </div>
-        <div class="auth-forms">
-          <form id="loginForm" class="form-panel auth-form">
-            <h2>Sign in</h2>
-            <p class="auth-hint">Already have an EventPass account?</p>
-            <div class="form-field"><label for="loginEmail">Email address</label><input id="loginEmail" name="email" type="email" autocomplete="email" required></div>
-            <div class="form-field"><label for="loginPassword">Password</label><input id="loginPassword" name="password" type="password" autocomplete="current-password" required></div>
-            <button class="button button-primary" type="submit">Sign in</button>
-          </form>
-          <form id="signupForm" class="form-panel auth-form">
-            <h2>Create account</h2>
-            <p class="auth-hint">Your events and passes stay with your account.</p>
-            <div class="form-field"><label for="signupName">Full name</label><input id="signupName" name="fullName" type="text" autocomplete="name" maxlength="120" required></div>
-            <div class="form-field"><label for="signupEmail">Email address</label><input id="signupEmail" name="email" type="email" autocomplete="email" required></div>
-            <div class="form-field"><label for="signupPassword">Password</label><input id="signupPassword" name="password" type="password" autocomplete="new-password" minlength="8" required><small class="form-note">Use at least 8 characters.</small></div>
-            <div class="form-field"><label for="signupRole">I’m joining as</label><select id="signupRole" name="role"><option value="attendee">Attendee</option><option value="organizer">Organizer</option></select></div>
-            <button class="button button-primary" type="submit">Create account</button>
-          </form>
-        </div>
-        <p id="authMessage" class="auth-message" role="status" aria-live="polite"></p>
-      </section>`;
+      <section class="about-copy"><h2>How the pass works</h2><p>Each QR code contains an event ID, pass ID, and a demo signature. The scanner checks the signature and pass status. After a valid check-in, the pass is marked Used; scanning it again shows why entry is denied.</p><h2>Demo limits</h2><p>EventPass starts an anonymous Supabase session, so no account is needed. Anonymous sessions are tied to this browser and cannot be recovered if its data is cleared. The checksum and salt are visible in the client-side code, so this demo is not suitable for real ticket sales or sensitive attendee data. Production ticketing needs server-side signing and a recoverable organizer identity.</p></section>`;
   };
 
   Views.renderProfile = function () {
@@ -513,7 +483,7 @@
       : "EP";
 
     return `
-      ${pageHeading("Your profile", "Keep your contact details up to date.", '<button class="button button-secondary" type="button" data-sign-out>Sign out</button>')}
+      ${pageHeading("Your profile", "Keep your contact details up to date.")}
       <section class="profile-layout">
         <div class="form-panel profile-summary">
           <div class="profile-avatar" aria-hidden="true">${escapeHtml(initials)}</div>

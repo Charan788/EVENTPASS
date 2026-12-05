@@ -50,20 +50,6 @@
     banner.classList.remove("d-none");
   }
 
-  function showAuthMessage(message, kind) {
-    const target = document.getElementById("authMessage");
-    if (!target) return;
-    target.textContent = message;
-    target.className = "auth-message" + (kind ? " auth-message-" + kind : "");
-  }
-
-  async function enterAccount() {
-    await window.EventPass.Cloud.loadWorkspace();
-    document.body.classList.remove("auth-required");
-    const route = window.location.hash.replace(/^#/, "");
-    render(route && route !== "auth" ? route : "home");
-  }
-
   function syncWorkspaceUI() {
     const role = window.EventPass.Store.getPrefs().role;
     const navHeading =
@@ -289,19 +275,9 @@
   function render(route) {
     stopCamera();
     currentRoute = route || "home";
-    let activeRoute = currentRoute;
+    let activeRoute = currentRoute === "auth" ? "home" : currentRoute;
     const views = window.EventPass.Views;
     const target = document.getElementById("screenContent");
-
-    const signedIn = Boolean(window.EventPass.Cloud.getUser());
-    const showAuth = !signedIn || activeRoute === "auth";
-    document.body.classList.toggle("auth-required", showAuth);
-    if (showAuth) {
-      currentRoute = "auth";
-      target.innerHTML = views.renderAuth();
-      syncTheme();
-      return;
-    }
 
     const role = window.EventPass.Store.getPrefs().role;
     if (role === "attendee" && organizerRoutes.indexOf(activeRoute) !== -1) {
@@ -554,17 +530,6 @@
 
   function attachEvents() {
     document.addEventListener("click", async function (event) {
-      if (event.target.closest("[data-sign-out]")) {
-        try {
-          await window.EventPass.Cloud.signOut();
-          window.location.hash = "auth";
-          render("auth");
-        } catch (error) {
-          showAlert(error.message || "Could not sign out.", "warning");
-        }
-        return;
-      }
-
       const menuToggle = event.target.closest("[data-organizer-menu-toggle]");
       if (menuToggle) {
         const menu = document.getElementById("organizerMenu");
@@ -808,46 +773,6 @@
     });
 
     document.addEventListener("submit", async function (event) {
-      if (event.target.id === "loginForm") {
-        event.preventDefault();
-        const values = Object.fromEntries(new FormData(event.target).entries());
-        const button = event.target.querySelector('[type="submit"]');
-        button.disabled = true;
-        showAuthMessage("Signing in…");
-        try {
-          await window.EventPass.Cloud.signIn(values.email, values.password);
-          await enterAccount();
-        } catch (error) {
-          showAuthMessage(error.message || "Could not sign in.", "error");
-        } finally {
-          button.disabled = false;
-        }
-      }
-
-      if (event.target.id === "signupForm") {
-        event.preventDefault();
-        const values = Object.fromEntries(new FormData(event.target).entries());
-        const button = event.target.querySelector('[type="submit"]');
-        button.disabled = true;
-        showAuthMessage("Creating your account…");
-        try {
-          const result = await window.EventPass.Cloud.signUp(values);
-          if (result.session) await enterAccount();
-          else
-            showAuthMessage(
-              "Account created. Check your email to confirm it, then sign in.",
-              "success",
-            );
-        } catch (error) {
-          showAuthMessage(
-            error.message || "Could not create the account.",
-            "error",
-          );
-        } finally {
-          button.disabled = false;
-        }
-      }
-
       if (event.target.id === "eventForm") {
         event.preventDefault();
         const values = validateEventForm(event.target);
@@ -1046,20 +971,15 @@
     syncTheme();
     try {
       await window.EventPass.Cloud.restoreSession();
-      if (window.EventPass.Cloud.getUser()) {
-        await window.EventPass.Cloud.loadWorkspace();
-        const route = window.location.hash.replace(/^#/, "");
-        render(route && route !== "auth" ? route : "home");
-      } else {
-        window.location.hash = "auth";
-        render("auth");
-      }
+      await window.EventPass.Cloud.ensureAnonymousSession();
+      await window.EventPass.Cloud.loadWorkspace();
+      const route = window.location.hash.replace(/^#/, "");
+      render(route || "home");
     } catch (error) {
-      document.body.classList.add("auth-required");
-      render("auth");
-      showAuthMessage(
-        "Could not connect to Supabase. Check that the database setup SQL has been run.",
-        "error",
+      render(window.location.hash.replace(/^#/, "") || "home");
+      showAlert(
+        "Could not connect to Supabase. Check the database setup and enable anonymous sign-ins.",
+        "warning",
       );
       console.error("EventPass startup failed:", error);
     }
