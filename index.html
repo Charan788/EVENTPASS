@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="EventPass event management demo" />
-    <title>EventPass</title>
+    <title>EventPass — Event Ticketing</title>
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
       rel="stylesheet"
@@ -28,67 +28,25 @@
       >
         <i class="bi bi-list"></i>
       </button>
-      <a class="brand" href="#home" data-route="home">
-        <span class="brand-icon"><i class="bi bi-ticket-perforated-fill"></i></span> EventPass
-      </a>
-      <div class="header-actions">
-        <button
-          class="theme-toggle"
-          type="button"
-          data-theme-toggle
-          aria-label="Use dark mode"
-          title="Use dark mode"
-        >
-          <i class="bi bi-moon-stars" aria-hidden="true"></i>
-        </button>
-        <div class="organizer-menu-anchor">
+      <a class="brand" href="#home" data-route="home"
+        ><span class="brand-icon"><i class="bi bi-ticket-perforated-fill"></i></span> EventPass
+        <span class="version-badge">v3.0</span></a
+      >
+      <div class="role-control">
+        <span id="roleCaption" class="role-label">Organizer workspace</span>
+        <div id="roleSwitch" class="role-switch" role="group" aria-label="Choose workspace">
           <button
-            class="organizer-menu-toggle"
+            class="role-choice active"
             type="button"
-            id="organizerMenuToggle"
-            data-organizer-menu-toggle
-            aria-controls="organizerMenu"
-            aria-expanded="false"
-            aria-label="Open organizer tools"
+            data-set-role="organizer"
+            aria-pressed="true"
           >
-            <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            <span>For organizers</span>
+            <i class="bi bi-calendar2-check" aria-hidden="true"></i><span>Organizer</span>
           </button>
-          <div class="organizer-menu" id="organizerMenu" hidden>
-            <p class="organizer-menu-title">Organizer tools</p>
-            <a href="#home" data-route="home" data-organizer-route>
-              <i class="bi bi-grid-1x2" aria-hidden="true"></i>
-              <span><strong>Overview</strong><small>See all your event activity</small></span>
-            </a>
-            <a href="#create-event" data-route="create-event" data-organizer-route>
-              <i class="bi bi-calendar-plus" aria-hidden="true"></i>
-              <span><strong>Create an event</strong><small>Set up a new event</small></span>
-            </a>
-            <a href="#events" data-route="events" data-organizer-route>
-              <i class="bi bi-calendar-event" aria-hidden="true"></i>
-              <span
-                ><strong>Manage events</strong><small>Edit details and issue passes</small></span
-              >
-            </a>
-            <a href="#issue-passes" data-route="issue-passes" data-organizer-route>
-              <i class="bi bi-ticket-perforated" aria-hidden="true"></i>
-              <span><strong>Issue a pass</strong><small>Prepare an attendee pass</small></span>
-            </a>
-            <a href="#scanner" data-route="scanner" data-organizer-route>
-              <i class="bi bi-qr-code-scan" aria-hidden="true"></i>
-              <span><strong>Scan at the door</strong><small>Check in an attendee</small></span>
-            </a>
-            <a href="#dashboard" data-route="dashboard" data-organizer-route>
-              <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
-              <span
-                ><strong>Attendance report</strong><small>Review check-ins and passes</small></span
-              >
-            </a>
-          </div>
+          <button class="role-choice" type="button" data-set-role="attendee" aria-pressed="false">
+            <i class="bi bi-person-badge" aria-hidden="true"></i><span>Attendee</span>
+          </button>
         </div>
-        <button class="attendee-view-button" type="button" data-return-attendee hidden>
-          <i class="bi bi-person-badge" aria-hidden="true"></i><span>Attendee view</span>
-        </button>
       </div>
     </header>
 
@@ -121,18 +79,14 @@
             data-role-nav="attendee"
             ><i class="bi bi-person-badge"></i> My passes</a
           >
-          <a
-            class="nav-link"
-            href="#browse-events"
-            data-route="browse-events"
-            data-role-nav="attendee"
-            ><i class="bi bi-calendar2-week"></i> Browse events</a
-          >
           <a class="nav-link" href="#scanner" data-route="scanner" data-role-nav="organizer"
             ><i class="bi bi-qr-code-scan"></i> Scanner</a
           >
           <a class="nav-link" href="#dashboard" data-route="dashboard" data-role-nav="organizer"
             ><i class="bi bi-bar-chart"></i> Dashboard</a
+          >
+          <a class="nav-link" href="#profile" data-route="profile"
+            ><i class="bi bi-person-circle"></i> My profile</a
           >
           <a class="nav-link" href="#about" data-route="about"
             ><i class="bi bi-info-circle"></i> About</a
@@ -183,19 +137,13 @@
               data-role-nav="attendee"
               >My passes</a
             >
-            <a
-              class="nav-link"
-              href="#browse-events"
-              data-route="browse-events"
-              data-role-nav="attendee"
-              >Browse events</a
-            >
             <a class="nav-link" href="#scanner" data-route="scanner" data-role-nav="organizer"
               >QR scanner</a
             >
             <a class="nav-link" href="#dashboard" data-route="dashboard" data-role-nav="organizer"
               >Dashboard</a
             >
+            <a class="nav-link" href="#profile" data-route="profile">My profile</a>
             <a class="nav-link" href="#about" data-route="about">About</a>
           </nav>
         </div>
@@ -207,30 +155,8 @@
       </main>
     </div>
 
-    <nav class="mobile-tabs" aria-label="Quick navigation">
-      <a href="#home" data-route="home"
-        ><i class="bi bi-house-door" aria-hidden="true"></i><span>Home</span></a
-      >
-      <a href="#events" data-route="events" data-role-nav="organizer"
-        ><i class="bi bi-calendar-event" aria-hidden="true"></i><span>Events</span></a
-      >
-      <a href="#scanner" data-route="scanner" data-role-nav="organizer"
-        ><i class="bi bi-qr-code-scan" aria-hidden="true"></i><span>Scan</span></a
-      >
-      <a href="#dashboard" data-route="dashboard" data-role-nav="organizer"
-        ><i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Stats</span></a
-      >
-      <a href="#browse-events" data-route="browse-events" data-role-nav="attendee"
-        ><i class="bi bi-compass" aria-hidden="true"></i><span>Explore</span></a
-      >
-      <a href="#attendee-pass" data-route="attendee-pass" data-role-nav="attendee"
-        ><i class="bi bi-ticket-perforated" aria-hidden="true"></i><span>Passes</span></a
-      >
-    </nav>
-
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script src="js/store.js"></script>
     <script src="js/qr.js"></script>
     <script src="js/validator.js"></script>
